@@ -7,8 +7,8 @@ Compose mounts the package and additional configuration read-only. `SPRING_CONFI
 | Property | Setting | Exact release source |
 |---|---|---|
 | `hapi.fhir.implementationguides.bonolo.name` | `ls.moh.bonolo.cdu` | [application.yaml:200](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L200) |
-| `hapi.fhir.implementationguides.bonolo.version` | `0.3.0` | [application.yaml:201](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L201) |
-| `hapi.fhir.implementationguides.bonolo.packageUrl` | `file:/app/igs/ls.moh.bonolo.cdu-0.3.0.tgz` | [application.yaml:205](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L205) |
+| `hapi.fhir.implementationguides.bonolo.version` | `0.4.0` | [application.yaml:201](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L201) |
+| `hapi.fhir.implementationguides.bonolo.packageUrl` | `file:/app/igs/ls.moh.bonolo.cdu-0.4.0.tgz` | [application.yaml:205](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L205) |
 | `hapi.fhir.implementationguides.bonolo.installMode` | `STORE_AND_INSTALL` | [application.yaml:203](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L203) |
 | `hapi.fhir.implementationguides.bonolo.reloadExisting` | `false` | [application.yaml:202](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L202) |
 | `hapi.fhir.validation.requests_enabled` | `true` | [application.yaml:335](https://github.com/hapifhir/hapi-fhir-jpaserver-starter/blob/a01027b91ed07f41194524fd0dd59623905cbe2d/src/main/resources/application.yaml#L335) |
@@ -59,9 +59,9 @@ git pull
 docker compose restart hapi-fhir
 docker compose logs -f hapi-fhir      # wait for "Finished installation of package ls.moh.bonolo.cdu#<new>"
 
-# 3. Remove the previous version's definitions: a dry run first, then --delete
-./scripts/remove-old-contract.sh 0.2.0
-./scripts/remove-old-contract.sh 0.2.0 --delete
+# 3. Remove the previous version's definitions (here 0.3.0): a dry run first, then --delete
+./scripts/remove-old-contract.sh 0.3.0
+./scripts/remove-old-contract.sh 0.3.0 --delete
 ```
 
 The script deletes only Bonolo StructureDefinitions, ValueSets and CodeSystems of the given version, and only when the configured version has a replacement for each one. It never touches Patient, MedicationRequest or Task data. It talks to HAPI directly (`HAPI`, default `http://localhost:8095/fhir`), which on a server listens on `127.0.0.1` only.
@@ -69,6 +69,14 @@ The script deletes only Bonolo StructureDefinitions, ValueSets and CodeSystems o
 To roll back, restore the dump into an empty `hapi` database with `pg_restore` while `hapi-fhir` is stopped, and check out the previous commit.
 
 **Prescriptions already stored keep the regimen code they were sent with**, even if the new version no longer lists that code. Validation runs on writes, so the next update to such a prescription has to use a current code.
+
+**From 0.4.0, every reference must carry `reference`**, not only a `display`: `MedicationRequest.subject`, the `originating-facility` and `pickup-point` extensions, and `Task.focus`, `for`, `owner` and `requester`. The prescriber (`MedicationRequest.requester`) may stay text. A stored record with a display-only reference is rejected on its next update, including the CDU's Task status updates. Before upgrading, check that none exists:
+
+```sh
+H=http://localhost:8095/fhir   # both should print 0
+curl -s "$H/Task?_count=500" | jq '[.entry[]?.resource | select(any(.focus, .for, .owner, .requester; . != null and (has("reference") | not)))] | length'
+curl -s "$H/MedicationRequest?_count=500" | jq '[.entry[]?.resource | select(any(.subject, (.extension[]? | select(.url | test("originating-facility|pickup-point")) | .valueReference); . != null and (has("reference") | not)))] | length'
+```
 
 ### Verified: 0.2.0 → 0.3.0 on a stack with data
 

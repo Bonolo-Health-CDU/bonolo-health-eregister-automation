@@ -13,7 +13,7 @@ Admin browser ──► Portal :3000 ──(read-only)──► OpenHIM :5001
 ```
 
 - **OpenHIM is the only door.** Every client (eRegister, CDU, registry, portal) signs in to OpenHIM, which decides per channel what it may do and logs every request.
-- **The contract is enforced by HAPI.** It installs the pinned implementation guide `ls.moh.bonolo.cdu` 0.3.0 (`igs/`) and rejects Patient, MedicationRequest and Task writes that don't conform. The IG and the agreed identifiers (`NAMING.md`) live in the `bonolo-cdu-fhir-ig` repository.
+- **The contract is enforced by HAPI.** It installs the pinned implementation guide `ls.moh.bonolo.cdu` 0.4.0 (`igs/`) and rejects Patient, MedicationRequest and Task writes that don't conform. The IG and the agreed identifiers (`NAMING.md`) live in the `bonolo-cdu-fhir-ig` repository.
 - **Synthetic data only.** Never load real patient data into this stack.
 - **On a server** with real hostnames and HTTPS, follow [DEPLOYMENT.md](DEPLOYMENT.md) instead of the quick start below.
 

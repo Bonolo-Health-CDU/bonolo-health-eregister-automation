@@ -22,7 +22,7 @@ export interface OpenHimTransaction {
   status: string;
   clientID?: string;
   channelID?: string;
-  request: { method: string; path: string; querystring?: string; timestamp: string };
+  request: { method: string; path: string; querystring?: string; timestamp: string; headers?: Record<string, string> };
   response?: { status?: number; timestamp?: string; body?: string };
 }
 

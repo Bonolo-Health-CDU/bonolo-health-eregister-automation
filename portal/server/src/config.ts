@@ -17,6 +17,12 @@ export interface Config {
     clientId: string;
     password: string;
     timeoutMs: number;
+    /**
+     * OpenHIM client that may only PUT facilities (Organization) and pickup
+     * points (Location); null when not configured, which makes reference data
+     * read-only in the portal.
+     */
+    registry: { clientId: string; password: string } | null;
   };
   /** Read-only OpenHIM API access for integration health; null when not configured. */
   openhim: {
@@ -71,6 +77,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       clientId: required(env, "OPENHIM_CLIENT_ID"),
       password: required(env, "OPENHIM_CLIENT_PASSWORD"),
       timeoutMs: Number(env.FHIR_TIMEOUT_MS ?? 15000),
+      registry: env.OPENHIM_REGISTRY_CLIENT_PASSWORD?.trim()
+        ? {
+            clientId: env.OPENHIM_REGISTRY_CLIENT_ID?.trim() || "portal-registry",
+            password: env.OPENHIM_REGISTRY_CLIENT_PASSWORD.trim(),
+          }
+        : null,
     },
     openhim: env.OPENHIM_API_URL?.trim()
       ? {

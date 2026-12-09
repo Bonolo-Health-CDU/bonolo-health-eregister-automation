@@ -5,7 +5,7 @@ import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import type { Config } from "./config.ts";
 import { DASHBOARD_PERIODS, loadDashboard, STATUSES, type Dashboard } from "./dashboard.ts";
-import type { Fhir } from "./fhir.ts";
+import { createFhirWriter, type Fhir, type FhirWriter } from "./fhir.ts";
 import { loadIntegrationHealth, transactionsForPrescription, WINDOWS, type HealthWindow, type IntegrationHealth } from "./integrations.ts";
 import { createOpenHim, type OpenHim } from "./openhim.ts";
 import {
@@ -16,6 +16,19 @@ import {
   type SearchQuery,
 } from "./prescriptions.ts";
 import { createReferenceData } from "./reference.ts";
+import {
+  createReferenceAdmin,
+  DISTRICTS,
+  FACILITY_TYPES,
+  isKind,
+  parseInput,
+  PICKUP_TYPES,
+  ReferenceConflict,
+  ReferenceInputError,
+  ReferenceNotFound,
+  RegistryNotConfigured,
+  type Kind,
+} from "./referenceAdmin.ts";
 import { createKeycloakAdmin, KeycloakAdminError } from "./keycloakAdmin.ts";
 import { createUserDirectory, parseNewUser, parseRoles, UserInputError, type UserDirectory } from "./users.ts";
 import { codeChallenge, randomToken, type Oidc } from "./oidc.ts";
@@ -60,6 +73,8 @@ export interface AppDeps {
   openhim?: OpenHim | null;
   /** Portal users in Keycloak; defaults to one built from config.keycloak.admin, if set. */
   users?: UserDirectory | null;
+  /** Writes facilities and pickup points; defaults to one built from config.fhir.registry, if set. */
+  fhirWriter?: FhirWriter | null;
   logger?: boolean;
   now?: () => Date;
 }
@@ -73,12 +88,14 @@ export function buildApp({
     const admin = createKeycloakAdmin(config);
     return admin ? createUserDirectory(admin) : null;
   })(),
+  fhirWriter = createFhirWriter(config),
   logger = true,
   now = () => new Date(),
 }: AppDeps): FastifyInstance {
   const app = Fastify({ logger, trustProxy: true });
   const sealer = createSealer(config.sessionSecret);
   const reference = createReferenceData(fhir);
+  const referenceAdmin = createReferenceAdmin(fhir, fhirWriter, openhim, () => reference.forget());
   const cookieOptions = {
     httpOnly: true,
     sameSite: "lax" as const,
@@ -404,6 +421,78 @@ export function buildApp({
   );
   app.post<{ Params: { id: string } }>("/api/users/:id/reset-mfa", usersOnly, (request, reply) =>
     userCall(request, reply, "reset-mfa", (directory) => directory.resetMfa(request.params.id)),
+  );
+
+  // ------------------------------------------- reference data (administrators)
+  const referenceCall = async <T>(request: FastifyRequest, reply: FastifyReply, work: () => Promise<T>) => {
+    try {
+      return await work();
+    } catch (err) {
+      if (err instanceof ReferenceInputError) return reply.code(400).send({ error: "bad_request", message: err.message });
+      if (err instanceof ReferenceNotFound) return reply.code(404).send({ error: "not_found", message: err.message });
+      if (err instanceof ReferenceConflict) return reply.code(409).send({ error: "conflict", message: err.message });
+      if (err instanceof RegistryNotConfigured) {
+        return reply.code(503).send({ error: "registry_not_configured", message: err.message });
+      }
+      request.log.warn({ err }, "reference data call failed");
+      return reply.code(502).send({ error: "repository_unavailable", message: "The repository could not complete the request." });
+    }
+  };
+  const referenceOnly = { preHandler: requireFeature("referenceData") };
+  const kindOf = (reply: FastifyReply, kind: string): Kind | null => {
+    if (isKind(kind)) return kind;
+    reply.code(404).send({ error: "not_found" });
+    return null;
+  };
+
+  app.get("/api/reference-data", referenceOnly, (request, reply) =>
+    referenceCall(request, reply, async () => ({
+      ...(await referenceAdmin.list(request.portalUser!.username)),
+      editable: referenceAdmin.editable,
+      districts: DISTRICTS,
+      facilityTypes: FACILITY_TYPES,
+      pickupTypes: PICKUP_TYPES,
+    })),
+  );
+  app.post<{ Params: { kind: string } }>("/api/reference-data/:kind", referenceOnly, (request, reply) =>
+    referenceCall(request, reply, async () => {
+      const kind = kindOf(reply, request.params.kind);
+      if (!kind) return reply;
+      const actor = request.portalUser!.username;
+      const record = await referenceAdmin.create(kind, parseInput(kind, request.body, true), actor);
+      request.log.info({ actor, action: "create", record: record.reference }, "reference data");
+      return reply.code(201).send(record);
+    }),
+  );
+  app.put<{ Params: { kind: string; code: string }; Body: { version?: unknown } }>(
+    "/api/reference-data/:kind/:code",
+    referenceOnly,
+    (request, reply) =>
+      referenceCall(request, reply, async () => {
+        const kind = kindOf(reply, request.params.kind);
+        if (!kind) return reply;
+        if (typeof request.body?.version !== "string") throw new ReferenceInputError("version is required.");
+        const actor = request.portalUser!.username;
+        const record = await referenceAdmin.update(
+          kind,
+          request.params.code,
+          parseInput(kind, request.body, false),
+          request.body.version,
+          actor,
+        );
+        request.log.info({ actor, action: "update", record: record.reference, version: record.version }, "reference data");
+        return record;
+      }),
+  );
+  app.get<{ Params: { kind: string; code: string } }>(
+    "/api/reference-data/:kind/:code/history",
+    referenceOnly,
+    (request, reply) =>
+      referenceCall(request, reply, async () => {
+        const kind = kindOf(reply, request.params.kind);
+        if (!kind) return reply;
+        return { items: await referenceAdmin.history(kind, request.params.code, request.portalUser!.username) };
+      }),
   );
 
   // ------------------------------------------------------- web frontend

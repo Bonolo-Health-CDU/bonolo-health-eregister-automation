@@ -9,6 +9,7 @@ export const ACCESS = {
   prescriptions: ["repo-admin", "support"],
   integrations: ["repo-admin", "support"],
   users: ["repo-admin"],
+  referenceData: ["repo-admin"],
 } as const satisfies Record<string, readonly PortalRole[]>;
 
 export type Feature = keyof typeof ACCESS;

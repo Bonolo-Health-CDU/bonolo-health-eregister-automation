@@ -30,6 +30,15 @@ clients=$(jq -s . \
   <(client registry-admin "Registry services - reference data admin"  registry  "$REGISTRY_PASSWORD") \
   <(client portal         "Prescription Repository Portal (read-only)" portal    "$PORTAL_PASSWORD"))
 
+# The portal's second client: PUT facilities and pickup points only (Reference
+# data page). Without PORTAL_REGISTRY_PASSWORD the portal stays read-only.
+if [[ -n ${PORTAL_REGISTRY_PASSWORD:-} ]]; then
+  clients=$(jq -s '.[0] + [.[1]]' <(echo "$clients") \
+    <(client portal-registry "Prescription Repository Portal - reference data" portal-registry "$PORTAL_REGISTRY_PASSWORD"))
+else
+  echo "PORTAL_REGISTRY_PASSWORD is not set: the portal's Reference data page stays read-only."
+fi
+
 jq -n --argjson clients "$clients" --slurpfile channels openhim/channels.json \
   '{Clients: $clients, Channels: $channels[0]}' > /tmp/openhim-metadata.$$.json
 

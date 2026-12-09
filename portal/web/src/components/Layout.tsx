@@ -16,6 +16,7 @@ import {
 import { useDisclosure } from "@mantine/hooks";
 import {
   IconActivityHeartbeat,
+  IconBuildingHospital,
   IconChevronDown,
   IconLayoutDashboard,
   IconLogout,
@@ -34,6 +35,7 @@ const NAV: { feature: Feature; label: string; path: string; icon: typeof IconUse
   { feature: "dashboard", label: "Dashboard", path: "/", icon: IconLayoutDashboard, description: "Repository at a glance" },
   { feature: "prescriptions", label: "Prescriptions", path: "/prescriptions", icon: IconPrescription, description: "Search and trace" },
   { feature: "integrations", label: "Integration health", path: "/integrations", icon: IconActivityHeartbeat, description: "OpenHIM and FHIR server" },
+  { feature: "referenceData", label: "Reference data", path: "/reference-data", icon: IconBuildingHospital, description: "Facilities and pickup points" },
   { feature: "users", label: "Users", path: "/users", icon: IconUsers, description: "Portal accounts and roles" },
 ];
 

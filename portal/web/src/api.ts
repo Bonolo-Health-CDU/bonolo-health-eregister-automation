@@ -215,6 +215,46 @@ async function send<T>(method: "POST" | "PUT", path: string, body?: unknown): Pr
   return (await response.json()) as T;
 }
 
+export type ReferenceKind = "facilities" | "pickup-points";
+
+export interface ReferenceRecord {
+  kind: ReferenceKind;
+  code: string;
+  reference: string;
+  name: string;
+  type: string | null;
+  district: string | null;
+  operator: string | null;
+  active: boolean;
+  version: string | null;
+  lastUpdated: string | null;
+}
+
+export interface ReferenceDataList {
+  facilities: ReferenceRecord[];
+  pickupPoints: ReferenceRecord[];
+  editable: boolean;
+  districts: string[];
+  facilityTypes: string[];
+  pickupTypes: { code: string; label: string }[];
+}
+
+export interface ReferenceInput {
+  code: string;
+  name: string;
+  type: string;
+  district: string;
+  operator: string;
+  active: boolean;
+}
+
+export interface ReferenceHistoryEntry {
+  version: string;
+  at: string | null;
+  by: string | null;
+  changes: string[];
+}
+
 export type MfaState = "configured" | "required" | "none";
 
 export interface ManagedUser {
@@ -257,6 +297,12 @@ export const api = {
   resetUserPassword: (id: string) =>
     send<{ user: ManagedUser; temporaryPassword: string }>("POST", `/api/users/${id}/reset-password`),
   resetUserMfa: (id: string) => send<ManagedUser>("POST", `/api/users/${id}/reset-mfa`),
+  referenceData: () => getJson<ReferenceDataList>("/api/reference-data"),
+  addReference: (kind: ReferenceKind, input: ReferenceInput) => send<ReferenceRecord>("POST", `/api/reference-data/${kind}`, input),
+  updateReference: (kind: ReferenceKind, code: string, input: ReferenceInput, version: string) =>
+    send<ReferenceRecord>("PUT", `/api/reference-data/${kind}/${encodeURIComponent(code)}`, { ...input, version }),
+  referenceHistory: (kind: ReferenceKind, code: string) =>
+    getJson<{ items: ReferenceHistoryEntry[] }>(`/api/reference-data/${kind}/${encodeURIComponent(code)}/history`),
   dashboard: (days: number, fresh = false) =>
     getJson<Dashboard>(`/api/dashboard?days=${days}${fresh ? "&fresh=1" : ""}`),
   async logout() {

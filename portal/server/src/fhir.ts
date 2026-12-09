@@ -51,6 +51,41 @@ export function rerootLink(link: string, baseUrl: string): string {
   return `${baseUrl}${rest.replace(/\/+$/, "")}${url.search}`;
 }
 
+export interface FhirWriter {
+  /** PUT a resource at path. ifMatch: the version the change was based on (optimistic locking). */
+  put(path: string, resource: Record<string, unknown>, portalUser: string, ifMatch?: string): Promise<FhirResponse>;
+}
+
+/**
+ * The portal's only way to change the repository: PUT, as the OpenHIM client
+ * "portal-registry", which OpenHIM allows to PUT Organization and Location
+ * only. Like reads, every call names the signed-in person in X-Portal-User.
+ */
+export function createFhirWriter(config: Config, fetchImpl: typeof fetch = fetch): FhirWriter | null {
+  const { baseUrl, registry, timeoutMs } = config.fhir;
+  if (!registry) return null;
+  const authorization = `Basic ${Buffer.from(`${registry.clientId}:${registry.password}`).toString("base64")}`;
+  return {
+    async put(path, resource, portalUser, ifMatch) {
+      const started = performance.now();
+      const response = await fetchImpl(`${baseUrl}/${path.replace(/^\/+/, "")}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/fhir+json",
+          "Content-Type": "application/fhir+json",
+          Authorization: authorization,
+          "X-Portal-User": portalUser,
+          ...(ifMatch ? { "If-Match": `W/"${ifMatch}"` } : {}),
+        },
+        body: JSON.stringify(resource),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+      return { status: response.status, body, elapsedMs: Math.round(performance.now() - started) };
+    },
+  };
+}
+
 /**
  * Read-only FHIR client. Calls go through OpenHIM as the `portal` client;
  * X-Portal-User names the signed-in person, so OpenHIM's transaction log

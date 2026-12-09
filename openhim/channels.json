@@ -1,10 +1,26 @@
 [
   {
+    "name": "Reference data - facilities and pickup points",
+    "description": "Adding and editing facilities (Organization) and pickup points (Location), from the repository portal or the registry admin. PUT to a record only: no deletes, no code lists.",
+    "urlPattern": "^/fhir/(Organization|Location)/[A-Za-z0-9.-]{1,64}$",
+    "methods": ["PUT"],
+    "priority": 1,
+    "allow": ["registry", "portal-registry"],
+    "authType": "private",
+    "type": "http",
+    "status": "enabled",
+    "requestBody": true,
+    "responseBody": true,
+    "routes": [
+      { "name": "HAPI FHIR", "host": "hapi-fhir", "port": 8080, "primary": true, "type": "http", "secured": false }
+    ]
+  },
+  {
     "name": "Reference data - registry admin",
     "description": "Facilities, pickup points and code lists. Written only by the registry role (stands in for the national registries).",
     "urlPattern": "^/fhir/(Organization|Location|CodeSystem|ValueSet|ConceptMap)(/.*)?$",
     "methods": ["POST", "PUT", "PATCH", "DELETE"],
-    "priority": 1,
+    "priority": 2,
     "allow": ["registry"],
     "authType": "private",
     "type": "http",

@@ -1,9 +1,11 @@
 # Prescription Repository Portal
 
-Read-only administration portal for the CDU ↔ eRegister prescription repository.
+Administration portal for the CDU ↔ eRegister prescription repository. It only reads prescription data; administrators can also maintain facilities and pickup points.
 
 ```
-Browser ──► portal :3000 ──(read-only OpenHIM client "portal")──► OpenHIM :5001 ──► HAPI FHIR
+Browser ──► portal :3000 ──(read-only OpenHIM client "portal")───────────► OpenHIM :5001 ──► HAPI FHIR
+               │      └───(client "portal-registry": PUT facilities and
+               │           pickup points only, Reference data page)──────►
                │  OIDC login (authorization code + PKCE)
                └──► Keycloak :8180, realm "bonolo-repository" (users, roles, MFA)
 ```
@@ -108,6 +110,36 @@ The Users page manages portal accounts in Keycloak through the `repository-porta
 
 **Not available yet:** email invitations and self-service password reset need an SMTP server configured in Keycloak.
 
+## Reference data (administrators only)
+
+The Reference data page lists the **facilities** (Organizations with a DHIS2 code) and **pickup points** (Locations with a pickup point code) that eRegister's prescriptions point to, and lets administrators add and edit them. It replaces Postman folder 01 for day-to-day changes. The facility list is to come from DHIS2 later.
+
+**What an administrator can do**
+- **Add a facility:**
+  - DHIS2 code: a district letter and four digits, for example `B2148`;
+  - name, type (Hospital, Health Centre, Clinic) and district.
+  - The record is `Organization/{code}`, the reference eRegister sends.
+- **Add a pickup point:**
+  - code, for example Collect & Go's `501`;
+  - name, type from the contract's `pickup-type` codes, district and operator.
+  - The record is `Location/pup-{code}`.
+- **Edit:** name, type, district, operator, and active or inactive.
+  - The code is the record's ID and never changes. A wrong code means deactivating the record and adding a new one.
+  - Other elements on the record are kept as they are.
+- **History:** every version, what changed, and who changed it.
+  - "Who" comes from OpenHIM's transaction log: the portal user's name, or the client's name for changes made another way (for example Postman as `registry-admin`).
+
+**What it doesn't do**
+- **No deletes:** prescriptions refer to these records. Deactivating marks a record as no longer in use. It does not stop eRegister from sending prescriptions that point to it.
+- **The CDU's own record** (`1-LESOTHO-CDU`) is not listed or edited here.
+- **No CDU update:** the CDU copies a facility's details when the facility's first prescription arrives and does not pick up later edits. The edit form says so.
+
+**Safeguards**
+- **Existing codes:** adding a code that already exists is refused.
+- **Concurrent edits:** an edit is based on the version the administrator opened (`If-Match`). If someone changed the record in between, the save is refused with "reload and try again".
+
+**Writes go through their own OpenHIM client,** `portal-registry`. Its only channel, *Reference data - facilities and pickup points*, allows `PUT` to `Organization/{id}` and `Location/{id}`, nothing else. Its password is `PORTAL_REGISTRY_PASSWORD` in `.env`. Without it, the page is read-only and says so.
+
 ## Security model
 
 - **Sessions:** after login the server sets an encrypted, HttpOnly, SameSite=Lax cookie (AES-256-GCM) holding the user's name and portal roles, valid for 8 hours. Keycloak tokens never reach the browser.
@@ -115,7 +147,7 @@ The Users page manages portal accounts in Keycloak through the `repository-porta
 - **CSRF:** every changing API request must carry `X-Portal-Request: 1`, which a cross-site form cannot send.
 - **Roles:** `repo-admin`, `programme-manager` and `support` are Keycloak realm roles, sent in the ID token's `roles` claim. Access per feature is defined once in `server/src/roles.ts`; the UI copy in `web/src/roles.ts` only decides what to show.
 - **Audit:** FHIR reads go through OpenHIM as the `portal` client, with an `X-Portal-User` header naming the person, so OpenHIM's transaction log records who viewed what.
-- **Read-only:** OpenHIM only lets the `portal` client use the GET channel.
+- **Read-only, except reference data:** OpenHIM only lets the `portal` client use the GET channel. Reference data is written as the separate `portal-registry` client, which may only PUT facilities and pickup points, again with `X-Portal-User`.
 
 ## Develop
 

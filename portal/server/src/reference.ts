@@ -7,6 +7,8 @@ export interface ReferenceNames {
 
 export interface ReferenceData {
   names(portalUser: string): Promise<ReferenceNames>;
+  /** Drop the cached names, after a facility or pickup point changed. */
+  forget(): void;
 }
 
 /**
@@ -34,6 +36,9 @@ export function createReferenceData(fhir: Fhir, ttlSeconds = 300): ReferenceData
         });
       }
       return cached.value;
+    },
+    forget() {
+      cached = null;
     },
   };
 }

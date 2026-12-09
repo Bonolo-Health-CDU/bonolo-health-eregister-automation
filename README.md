@@ -37,7 +37,7 @@ Admin browser ──► Portal :3000 ──(read-only)──► OpenHIM :5001
 
 | Service | URL | Purpose |
 |---|---|---|
-| Repository portal | http://localhost:3000 | Dashboard, prescription search, integration health, user management |
+| Repository portal | http://localhost:3000 | Dashboard, prescription search, integration health, reference data, user management |
 | Keycloak | http://localhost:8180/admin | Portal users and roles (`admin` / `KEYCLOAK_ADMIN_PASSWORD`) |
 | OpenHIM router | http://localhost:5001/fhir | The FHIR endpoint clients and Postman use |
 | OpenHIM console | http://localhost:9000 | Clients, channels, transaction log (`root@openhim.org`) |
@@ -123,8 +123,9 @@ On the CDU side this is implemented by the `cdu_eregister` Odoo module in the `b
 | `cdu` | cdu | Update Tasks, record MedicationDispense; read |
 | `registry-admin` | registry | Write reference data (Organization, Location, CodeSystem, ValueSet, ConceptMap); read |
 | `portal` | portal | Read only |
+| `portal-registry` | portal-registry | Add and edit facilities and pickup points (PUT Organization and Location), for the portal's Reference data page |
 
-Channels are defined in `openhim/channels.json`; client passwords come from `.env`. Reference data (facilities, pickup points, the CDU) is created by Postman folder 01. Record ids follow `NAMING.md`: `Organization/{facility code}`, `Location/pup-{Collect & Go reference}`.
+Channels are defined in `openhim/channels.json`; client passwords come from `.env`. Reference data (facilities, pickup points, the CDU) is created by Postman folder 01; administrators then maintain facilities and pickup points on the portal's Reference data page. Record ids follow `NAMING.md`: `Organization/{facility code}`, `Location/pup-{Collect & Go reference}`.
 
 ## Repository layout
 

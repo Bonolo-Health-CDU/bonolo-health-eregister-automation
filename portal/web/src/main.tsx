@@ -9,6 +9,7 @@ import { Forbidden, FullPageLoader, LoginError, NoRole, NotFound, ServerUnavaila
 import { DashboardPage } from "./pages/DashboardPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { UsersPage } from "./pages/UsersPage";
+import { ReferenceDataPage } from "./pages/ReferenceDataPage";
 import { PrescriptionDetailPage } from "./pages/PrescriptionDetailPage";
 import { PrescriptionsPage } from "./pages/PrescriptionsPage";
 import { canUse, type Feature } from "./roles";
@@ -38,6 +39,10 @@ const router = createBrowserRouter([
       },
       { path: "integrations", element: <RequireFeature feature="integrations"><IntegrationsPage /></RequireFeature> },
       { path: "users", element: <RequireFeature feature="users"><UsersPage /></RequireFeature> },
+      {
+        path: "reference-data",
+        element: <RequireFeature feature="referenceData"><ReferenceDataPage /></RequireFeature>,
+      },
       { path: "*", element: <NotFound /> },
     ],
   },

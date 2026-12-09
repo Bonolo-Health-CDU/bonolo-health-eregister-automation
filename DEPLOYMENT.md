@@ -168,7 +168,7 @@ docker run --rm --network host -v "$PWD/postman:/etc/newman:ro" postman/newman:6
 
 All 11 assertions should pass. Folder 06 checks the access rules: wrong or missing credentials, and clients trying what they may not do, must all be refused.
 
-Load the full facility list and every pickup point before eRegister goes live, as the `registry-admin` client, following the ids in `NAMING.md`.
+Load the full facility list and every pickup point before eRegister goes live. Administrators can add and edit them on the portal's **Reference data** page (see [portal/README.md](portal/README.md#reference-data-administrators-only)); Postman as `registry-admin` still works.
 
 **Don't run folders 02–05, 07 or 09 on a server that holds real data.** They create test patients and prescriptions.
 
@@ -242,6 +242,8 @@ docker compose up -d --build
 ./scripts/setup-openhim.sh      # re-applies channels and clients; safe to re-run
 ./scripts/setup-keycloak.sh
 ```
+
+**When the update adds a setting to `.env.example`,** add it to the server's `.env` before `docker compose up`. `scripts/new-env.sh` only writes a new `.env`. For example, the portal's Reference data page needs `PORTAL_REGISTRY_PASSWORD`: add it with `echo "PORTAL_REGISTRY_PASSWORD=$(openssl rand -hex 24)" >> .env`, then run `docker compose up -d portal` and `./scripts/setup-openhim.sh`. Without it, the page is read-only.
 
 Keycloak imports `keycloak/bonolo-repository-realm.json` only on its very first start. Later changes to that file have to be made in the admin console.
 

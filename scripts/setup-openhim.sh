@@ -39,6 +39,20 @@ else
   echo "PORTAL_REGISTRY_PASSWORD is not set: the portal's Reference data page stays read-only."
 fi
 
+# One eRegister client per facility in openhim/facility-clients.json, e.g.
+# eregister-a2141. Same role, so the same channels, as `eregister`; OpenHIM then
+# logs which facility sent each request. Passwords: EREGISTER_<CODE>_PASSWORD
+# in .env (scripts/facility-passwords.sh adds missing ones).
+while IFS=$'\t' read -r code name; do
+  var="EREGISTER_$(tr 'a-z-' 'A-Z_' <<<"$code")_PASSWORD"
+  if [[ -n ${!var:-} ]]; then
+    clients=$(jq -s '.[0] + [.[1]]' <(echo "$clients") \
+      <(client "eregister-$(tr 'A-Z' 'a-z' <<<"$code")" "eRegister - $name ($code)" eregister "${!var}"))
+  else
+    echo "$var is not set: no OpenHIM client for $name ($code). Run scripts/facility-passwords.sh."
+  fi
+done < <(jq -r '.[] | [.code, .name] | @tsv' openhim/facility-clients.json)
+
 jq -n --argjson clients "$clients" --slurpfile channels openhim/channels.json \
   '{Clients: $clients, Channels: $channels[0]}' > /tmp/openhim-metadata.$$.json
 

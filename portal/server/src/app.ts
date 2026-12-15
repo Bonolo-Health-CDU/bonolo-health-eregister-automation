@@ -16,6 +16,7 @@ import {
   type SearchQuery,
 } from "./prescriptions.ts";
 import { createReferenceData } from "./reference.ts";
+import { createCollectGoFeed, createPickupSync, type PickupFeed } from "./pickupSync.ts";
 import {
   createReferenceAdmin,
   DISTRICTS,
@@ -75,6 +76,8 @@ export interface AppDeps {
   users?: UserDirectory | null;
   /** Writes facilities and pickup points; defaults to one built from config.fhir.registry, if set. */
   fhirWriter?: FhirWriter | null;
+  /** Collect & Go's location list; defaults to the bridge in config.pickupSync, if set. */
+  pickupFeed?: PickupFeed | null;
   logger?: boolean;
   now?: () => Date;
 }
@@ -89,6 +92,7 @@ export function buildApp({
     return admin ? createUserDirectory(admin) : null;
   })(),
   fhirWriter = createFhirWriter(config),
+  pickupFeed = config.pickupSync ? createCollectGoFeed(config.pickupSync) : null,
   logger = true,
   now = () => new Date(),
 }: AppDeps): FastifyInstance {
@@ -96,6 +100,43 @@ export function buildApp({
   const sealer = createSealer(config.sessionSecret);
   const reference = createReferenceData(fhir);
   const referenceAdmin = createReferenceAdmin(fhir, fhirWriter, openhim, () => reference.forget());
+  const pickupSync = createPickupSync({
+    fhir,
+    writer: fhirWriter,
+    feed: pickupFeed,
+    intervalHours: config.pickupSync?.intervalHours ?? 0,
+    onChange: () => reference.forget(),
+    log: (result) =>
+      app.log[result.ok ? "info" : "warn"](
+        {
+          trigger: result.trigger,
+          startedBy: result.startedBy,
+          error: result.error,
+          fetched: result.fetched,
+          created: result.created.length,
+          updated: result.updated.length,
+          unchanged: result.unchanged,
+          skipped: result.skipped.map((item) => item.code),
+          failed: result.failed.map((item) => item.code),
+        },
+        "pickup point sync",
+      ),
+    now,
+  });
+  // Daily (PORTAL_PICKUP_SYNC_HOURS) from Collect & Go; the first run a few
+  // minutes after start, so a restart doesn't wait a day for fresh points.
+  const syncHours = config.pickupSync?.intervalHours ?? 0;
+  if (syncHours > 0 && pickupSync.status().enabled) {
+    const runScheduled = () => void pickupSync.run("scheduled", null);
+    const first = setTimeout(runScheduled, 5 * 60_000);
+    const every = setInterval(runScheduled, syncHours * 3_600_000);
+    first.unref();
+    every.unref();
+    app.addHook("onClose", async () => {
+      clearTimeout(first);
+      clearInterval(every);
+    });
+  }
   const cookieOptions = {
     httpOnly: true,
     sameSite: "lax" as const,
@@ -445,10 +486,25 @@ export function buildApp({
     return null;
   };
 
+  // Pickup points from Collect & Go: the latest result, and "Sync now", which
+  // answers at once (202) while the sync runs; the page polls the status.
+  app.get("/api/reference-data/pickup-sync", referenceOnly, async () => pickupSync.status());
+  app.post("/api/reference-data/pickup-sync", referenceOnly, async (request, reply) => {
+    const status = pickupSync.status();
+    if (!status.enabled) {
+      return reply.code(503).send({ error: "sync_not_configured", message: "The Collect & Go sync is not set up on this server." });
+    }
+    const actor = request.portalUser!.username;
+    if (!pickupSync.run("manual", actor)) return reply.code(409).send({ error: "sync_running", message: "A sync is already running." });
+    request.log.info({ actor, action: "pickup-sync" }, "reference data");
+    return reply.code(202).send(pickupSync.status());
+  });
+
   app.get("/api/reference-data", referenceOnly, (request, reply) =>
     referenceCall(request, reply, async () => ({
       ...(await referenceAdmin.list(request.portalUser!.username)),
       editable: referenceAdmin.editable,
+      pickupSync: pickupSync.status().enabled,
       districts: DISTRICTS,
       facilityTypes: FACILITY_TYPES,
       pickupTypes: PICKUP_TYPES,

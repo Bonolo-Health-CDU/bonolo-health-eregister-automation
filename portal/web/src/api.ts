@@ -230,10 +230,35 @@ export interface ReferenceRecord {
   lastUpdated: string | null;
 }
 
+export interface PickupSyncResult {
+  trigger: "manual" | "scheduled";
+  startedBy: string | null;
+  startedAt: string;
+  finishedAt: string;
+  ok: boolean;
+  error: string | null;
+  fetched: number;
+  created: { code: string; name: string; changes: string[] }[];
+  updated: { code: string; name: string; changes: string[] }[];
+  unchanged: number;
+  skipped: { code: string; names: string[]; reason: string }[];
+  notInFeed: { code: string; name: string }[];
+  failed: { code: string; name: string; message: string }[];
+}
+
+export interface PickupSyncStatus {
+  enabled: boolean;
+  running: boolean;
+  intervalHours: number;
+  last: PickupSyncResult | null;
+}
+
 export interface ReferenceDataList {
   facilities: ReferenceRecord[];
   pickupPoints: ReferenceRecord[];
   editable: boolean;
+  /** Pickup points can be synced from Collect & Go on this server. */
+  pickupSync: boolean;
   districts: string[];
   facilityTypes: string[];
   pickupTypes: { code: string; label: string }[];
@@ -301,6 +326,8 @@ export const api = {
   addReference: (kind: ReferenceKind, input: ReferenceInput) => send<ReferenceRecord>("POST", `/api/reference-data/${kind}`, input),
   updateReference: (kind: ReferenceKind, code: string, input: ReferenceInput, version: string) =>
     send<ReferenceRecord>("PUT", `/api/reference-data/${kind}/${encodeURIComponent(code)}`, { ...input, version }),
+  pickupSyncStatus: () => getJson<PickupSyncStatus>("/api/reference-data/pickup-sync"),
+  startPickupSync: () => send<PickupSyncStatus>("POST", "/api/reference-data/pickup-sync"),
   referenceHistory: (kind: ReferenceKind, code: string) =>
     getJson<{ items: ReferenceHistoryEntry[] }>(`/api/reference-data/${kind}/${encodeURIComponent(code)}/history`),
   dashboard: (days: number, fresh = false) =>

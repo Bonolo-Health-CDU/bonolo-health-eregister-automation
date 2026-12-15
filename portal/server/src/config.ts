@@ -39,6 +39,19 @@ export interface Config {
     timeZone: string;
     cacheSeconds: number;
   };
+  /**
+   * Pickup points from Collect & Go, through the Bonolo Health message bridge
+   * (the request endpoint the CDU's Odoo uses). null when PORTAL_PICKUP_SYNC_URL
+   * is unset: no button, no daily run.
+   */
+  pickupSync: {
+    url: string;
+    /** Automatic run every this many hours; 0 means only from the button. */
+    intervalHours: number;
+    pollAttempts: number;
+    pollIntervalMs: number;
+    timeoutMs: number;
+  } | null;
   webRoot: string;
 }
 
@@ -100,6 +113,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       timeZone: env.PORTAL_TIME_ZONE ?? "Africa/Maseru",
       cacheSeconds: Number(env.PORTAL_DASHBOARD_CACHE_SECONDS ?? 60),
     },
+    pickupSync: env.PORTAL_PICKUP_SYNC_URL?.trim()
+      ? {
+          url: trimSlash(env.PORTAL_PICKUP_SYNC_URL.trim()),
+          intervalHours: Number(env.PORTAL_PICKUP_SYNC_HOURS ?? 24),
+          pollAttempts: Number(env.PORTAL_PICKUP_SYNC_POLL_ATTEMPTS ?? 10),
+          pollIntervalMs: Number(env.PORTAL_PICKUP_SYNC_POLL_SECONDS ?? 3) * 1000,
+          timeoutMs: 60_000,
+        }
+      : null,
     webRoot: env.PORTAL_WEB_ROOT ?? new URL("../public", import.meta.url).pathname,
   };
 }

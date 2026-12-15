@@ -140,6 +140,26 @@ The Reference data page lists the **facilities** (Organizations with a DHIS2 cod
 
 **Writes go through their own OpenHIM client,** `portal-registry`. Its only channel, *Reference data - facilities and pickup points*, allows `PUT` to `Organization/{id}` and `Location/{id}`, nothing else. Its password is `PORTAL_REGISTRY_PASSWORD` in `.env`. Without it, the page is read-only and says so.
 
+### Pickup points from Collect & Go
+
+Pickup points don't have to be typed in: the portal reads Collect & Go's location list the way the CDU's Odoo does (`cdu_prescription`, collection point sync), so the repository holds `Location/pup-{LocationID}` for every point the CDU can dispatch to. Odoo finds a prescription's pickup point by that same LocationID.
+
+**When:** once a day (`PORTAL_PICKUP_SYNC_HOURS`, default 24; the first run 5 minutes after the portal starts), and on **Sync from Collect & Go** on the Pickup points tab. A manual sync runs in the background; the panel shows its result when it finishes.
+
+**How:** a `GetLocation` request to the Bonolo Health message bridge (`PORTAL_PICKUP_SYNC_URL`), then `getMessage/{reference}` until the answer arrives (10 tries, 3 seconds apart). Writes go through `portal-registry`, one `PUT` per new or changed point, so each version's history shows "Collect & Go sync" (and who started it).
+
+**Rules**
+- **The feed owns** the name, address lines, postal code and telephone. A point Collect & Go has expired becomes inactive.
+  - The feed's filler is left out: postal codes and phone numbers made of zeros (`0000`, `00000000`), and an address line given to three or more different locations (its locker sites all have "Maseru Regional Hospital").
+- **Administrators own** the type, the district and deactivation. The sync fills a type or district only when the record has none, and never reactivates a point.
+  - Type: Collect & Go's locker sites (`LocationType` 3) become `e-locker`. Its `LocationType` 2 mixes pharmacies and health posts, so those points stay without a type until an administrator sets it.
+  - District: from the feed's city when it names one of the ten districts. Its cities are not reliable (Mafeteng Hospital is listed in Maseru), so an existing district is never changed.
+- **Never written:** the CDU itself (`LocationType` 1), and a LocationID that several locations share: one id cannot be two pickup points. The result lists them as skipped; Collect & Go has to give each its own LocationID.
+- **Nothing is deleted.** Points the feed no longer lists are reported, not changed.
+- **Unchanged points are not written,** so the history only grows when something changed.
+
+**Not set (`PORTAL_PICKUP_SYNC_URL` empty, the default for a local stack):** no panel and no daily run. `docker-compose.prod.yml` sets it for servers. The portal must be able to reach the bridge's host; behind a proxy that doesn't route the public address back inside, map the name to the proxy in compose (`extra_hosts`).
+
 ## Security model
 
 - **Sessions:** after login the server sets an encrypted, HttpOnly, SameSite=Lax cookie (AES-256-GCM) holding the user's name and portal roles, valid for 8 hours. Keycloak tokens never reach the browser.

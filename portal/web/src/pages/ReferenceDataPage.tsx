@@ -30,11 +30,13 @@ import {
   IconMapPin,
   IconPencil,
   IconPlus,
+  IconRefresh,
   IconSearch,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   api,
+  type PickupSyncStatus,
   type ReferenceDataList,
   type ReferenceHistoryEntry,
   type ReferenceInput,
@@ -334,6 +336,120 @@ function RecordTable(props: {
   );
 }
 
+const someNames = (items: { code: string; name: string }[], limit = 8) =>
+  items.slice(0, limit).map((item) => `${item.name} (${item.code})`).join(", ") +
+  (items.length > limit ? `, and ${items.length - limit} more` : "");
+
+/** Pickup points from Collect & Go: the latest sync, and a button to run one now. */
+function PickupSyncPanel(props: { editable: boolean; onSynced: () => void }) {
+  const { onSynced } = props;
+  const [status, setStatus] = useState<PickupSyncStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(
+    (wasRunning: boolean) =>
+      api
+        .pickupSyncStatus()
+        .then((next) => {
+          setStatus(next);
+          setError(null);
+          if (wasRunning && !next.running) onSynced();
+        })
+        .catch((err: Error) => setError(err.message)),
+    [onSynced],
+  );
+  useEffect(() => {
+    void refresh(false);
+  }, [refresh]);
+  useEffect(() => {
+    if (!status?.running) return;
+    const timer = setTimeout(() => void refresh(true), 2000);
+    return () => clearTimeout(timer);
+  }, [status, refresh]);
+
+  const start = () =>
+    api
+      .startPickupSync()
+      .then(setStatus)
+      .catch((err: Error) => setError(err.message));
+
+  const last = status?.last;
+  return (
+    <Card withBorder>
+      <Stack gap="sm">
+        <Group justify="space-between" align="flex-start">
+          <div>
+            <Text fw={600}>Collect & Go</Text>
+            <Text size="sm" c="dimmed">
+              Pickup points come from Collect & Go's location list
+              {status?.intervalHours ? `, refreshed every ${status.intervalHours} hours` : ""}. The sync keeps the type,
+              district and status you set, and never deletes a point.
+            </Text>
+          </div>
+          <Button
+            variant="light"
+            leftSection={<IconRefresh size={16} />}
+            loading={status?.running}
+            disabled={!props.editable || !status?.enabled}
+            onClick={start}
+          >
+            Sync from Collect & Go
+          </Button>
+        </Group>
+        {error && (
+          <Alert color="red" icon={<IconAlertTriangle size={18} />}>
+            {error}
+          </Alert>
+        )}
+        {status?.running && <Text size="sm">Syncing: asking Collect & Go for its locations…</Text>}
+        {last && !status?.running && (
+          <Stack gap={6}>
+            <Text size="sm">
+              Last sync {formatDateTime(last.finishedAt)} (
+              {last.trigger === "manual" ? `started by ${last.startedBy}` : "automatic"}):{" "}
+              {last.error
+                ? "failed, nothing was changed."
+                : `${last.fetched} locations from Collect & Go; ${last.created.length} added, ${last.updated.length} updated, ${last.unchanged} unchanged.`}
+            </Text>
+            {last.error && (
+              <Alert color="red" icon={<IconAlertTriangle size={18} />}>
+                {last.error}
+              </Alert>
+            )}
+            {last.created.length > 0 && <Text size="sm">Added: {someNames(last.created)}.</Text>}
+            {last.updated.length > 0 && <Text size="sm">Updated: {someNames(last.updated)}.</Text>}
+            {last.failed.length > 0 && (
+              <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="Not saved">
+                {last.failed.map((item) => (
+                  <div key={item.code}>
+                    {item.name} ({item.code}): {item.message}
+                  </div>
+                ))}
+              </Alert>
+            )}
+            {last.skipped.length > 0 && (
+              <Alert color="yellow" variant="light" icon={<IconInfoCircle size={18} />} title="Skipped">
+                {last.skipped.map((item) => (
+                  <div key={item.code}>
+                    {item.names.join(" / ")}: {item.reason}. Ask Collect & Go to give each its own LocationID.
+                  </div>
+                ))}
+              </Alert>
+            )}
+            {last.notInFeed.length > 0 && (
+              <Text size="sm" c="dimmed">
+                No longer listed by Collect & Go (left as they are; deactivate them if they have closed):{" "}
+                {someNames(last.notInFeed, 20)}.
+              </Text>
+            )}
+          </Stack>
+        )}
+        {!last && status && !status.running && <Text size="sm" c="dimmed">No sync has run since the portal started.</Text>}
+      </Stack>
+    </Card>
+  );
+}
+
 export function ReferenceDataPage() {
   const [lists, setLists] = useState<ReferenceDataList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -403,6 +519,8 @@ export function ReferenceDataPage() {
           portal README.
         </Alert>
       )}
+
+      {tab === "pickup-points" && lists?.pickupSync && <PickupSyncPanel editable={lists.editable} onSynced={load} />}
 
       <Card withBorder padding={0} pos="relative">
         <LoadingOverlay visible={loading && !lists} />

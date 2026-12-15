@@ -18,6 +18,7 @@ export const testConfig: Config = {
   fhir: { baseUrl: "http://openhim.test/fhir", clientId: "portal", password: "pw", timeoutMs: 1000, registry: null },
   openhim: null,
   dashboard: { unclaimedHours: 2, timeZone: "Africa/Maseru", cacheSeconds: 60 },
+  pickupSync: null,
   webRoot: "/nonexistent",
 };
 

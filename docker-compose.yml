@@ -178,6 +178,11 @@ services:
       # facilities and pickup points. Unset: that page is read-only.
       OPENHIM_REGISTRY_CLIENT_ID: portal-registry
       OPENHIM_REGISTRY_CLIENT_PASSWORD: ${PORTAL_REGISTRY_PASSWORD:-}
+      # Pickup points from Collect & Go (Bonolo Health message bridge). Empty:
+      # no sync, so a local stack never calls the real bridge. Servers set it
+      # in docker-compose.prod.yml.
+      PORTAL_PICKUP_SYNC_URL: ${PORTAL_PICKUP_SYNC_URL:-}
+      PORTAL_PICKUP_SYNC_HOURS: ${PORTAL_PICKUP_SYNC_HOURS:-24}
       # Read-only OpenHIM API user (role portal-monitor) for integration health.
       OPENHIM_API_URL: https://openhim-core:8080
       OPENHIM_API_USER: ${OPENHIM_PORTAL_USER:?}

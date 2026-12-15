@@ -62,6 +62,8 @@ services:
     environment:
       PORTAL_PUBLIC_URL: https://${PORTAL_HOST:?}
       KEYCLOAK_PUBLIC_URL: https://${AUTH_HOST:?}
+      # The bridge the CDU's Odoo reads Collect & Go's locations from.
+      PORTAL_PICKUP_SYNC_URL: ${PORTAL_PICKUP_SYNC_URL:-https://api.bonolohealth.gov.ls/api/Ministry%20of%20Health}
     ports: !override
       - "127.0.0.1:3000:3000"
 

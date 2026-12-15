@@ -191,12 +191,21 @@ Load the full facility list and every pickup point before eRegister goes live. A
 
 ## 7. Connect eRegister
 
-Give the eRegister team:
-- the address `https://cloud.bonolohealth.gov.ls/fhir`,
-- the client ID `eregister`,
-- `EREGISTER_PASSWORD`, sent through a secure channel.
+Each facility's eRegister signs in to OpenHIM with its own client, so the transaction log and the portal's Integration health page show which facility sent each request. The clients are listed in [openhim/facility-clients.json](openhim/facility-clients.json): client ID `eregister-<facility code>` (for example `eregister-a2141`), the same role and channels as `eregister`. The shared `eregister` client remains for the eRegister team's own testing.
 
-Their first synthetic prescription should appear on the portal's dashboard and, within two minutes, in Odoo.
+To add a facility:
+1. Add it to the portal's Reference data page (or as `registry-admin`) with its DHIS2 code as the id.
+2. Add `{ "code": "<code>", "name": "<name>" }` to `openhim/facility-clients.json`.
+3. Run `./scripts/facility-passwords.sh` (it adds `EREGISTER_<CODE>_PASSWORD` to `.env`, never changing existing ones), then `./scripts/setup-openhim.sh`.
+
+Give each facility's eRegister:
+- the address `https://cloud.bonolohealth.gov.ls/fhir`,
+- its client ID, for example `eregister-a2141`,
+- its `EREGISTER_<CODE>_PASSWORD`, sent through a secure channel.
+
+Every client with the `eregister` role may publish for any facility: OpenHIM records who sent a prescription but doesn't check that it matches the prescription's facility.
+
+The facility's first synthetic prescription should appear on the portal's dashboard and, within two minutes, in Odoo.
 
 ## 8. Backups
 

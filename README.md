@@ -120,6 +120,7 @@ On the CDU side this is implemented by the `cdu_eregister` Odoo module in the `b
 | Client | Role | May |
 |---|---|---|
 | `eregister` | eregister | Publish and amend prescriptions; read; reset a Task to `requested` |
+| `eregister-<facility code>`, e.g. `eregister-a2141` | eregister | The same, one client per facility listed in `openhim/facility-clients.json`, so OpenHIM logs which facility sent each request |
 | `cdu` | cdu | Update Tasks, record MedicationDispense; read |
 | `registry-admin` | registry | Write reference data (Organization, Location, CodeSystem, ValueSet, ConceptMap); read |
 | `portal` | portal | Read only |

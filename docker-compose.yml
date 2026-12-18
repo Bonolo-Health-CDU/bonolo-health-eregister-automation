@@ -24,6 +24,11 @@ services:
   openhim-core:
     image: jembi/openhim-core:v8.5.1
     restart: unless-stopped
+    # A minimal init as PID 1 reaps orphaned processes. Without it, every
+    # healthcheck (BusyBox wget over HTTPS) leaves a zombie ssl_client; after
+    # ~33 hours they fill the container's PID limit, docker exec fails and the
+    # container shows unhealthy, which also blocks the portal from starting.
+    init: true
     depends_on:
       mongo:
         condition: service_healthy
@@ -154,6 +159,7 @@ services:
     image: bonolo/repository-portal:dev
     build: ./portal
     restart: unless-stopped
+    init: true   # reaps orphaned processes, as for openhim-core
     depends_on:
       keycloak:
         condition: service_healthy

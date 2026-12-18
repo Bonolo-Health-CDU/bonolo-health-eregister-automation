@@ -1,0 +1,23 @@
+# For servers behind a proxy that terminates TLS (it holds the certificates
+# and forwards plain HTTP to port 80 here). Use on top of the server settings:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml:docker-compose.behind-proxy.yml
+#
+# Caddy then only routes by hostname over HTTP and asks Let's Encrypt for
+# nothing, so ACME_EMAIL in .env is unused.
+
+services:
+  caddy:
+    volumes: !override
+      - ./caddy/Caddyfile.behind-proxy:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports: !override
+      - "80:80"
+
+  # This server can't reach its own public address (no hairpin NAT), so the
+  # portal reaches the Bonolo Health message bridge (Collect & Go pickup point
+  # sync) through the proxy's LAN address, which serves its certificate.
+  portal:
+    extra_hosts:
+      - "api.bonolohealth.gov.ls:192.168.251.3"

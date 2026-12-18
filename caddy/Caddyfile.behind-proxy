@@ -1,0 +1,80 @@
+# Public entry points when TLS is terminated by a proxy in front of this
+# server (docker-compose.behind-proxy.yml). That proxy holds the certificates
+# and forwards plain HTTP to port 80 here, keeping the original Host header.
+# Same routing as caddy/Caddyfile, without Let's Encrypt.
+{
+	auto_https off
+	servers {
+		# Take the real client address from the upstream proxy's
+		# X-Forwarded-For (it sits on a private network).
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+# Browsers and clients always reach us over HTTPS at the upstream proxy, so
+# say so to the services: Keycloak refuses plain-HTTP requests from outside
+# (sslRequired=external), and redirects must use https://.
+(upstream) {
+	header_up X-Forwarded-Proto https
+}
+
+# No HSTS here: the upstream proxy owns TLS, and HSTS while its certificate
+# does not yet cover these names would stop browsers from letting users past
+# the warning. Add it at the upstream proxy once the certificate is right.
+
+# FHIR API for eRegister and the CDU. OpenHIM authenticates every client,
+# applies the channel rules and logs the request.
+http://{$FHIR_HOST} {
+	# Access log: OpenHIM doesn't record requests it refuses (wrong client or
+	# password), so this is where a 401 shows up. Caddy redacts the
+	# Authorization header. View with: docker compose logs caddy
+	log {
+		output stdout
+		format json
+	}
+	request_body {
+		max_size 20MB
+	}
+	handle /fhir* {
+		reverse_proxy openhim-core:5001 {
+			import upstream
+			transport http {
+				read_timeout 180s
+				write_timeout 180s
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+http://{$PORTAL_HOST} {
+	reverse_proxy portal:3000 {
+		import upstream
+	}
+}
+
+# Keycloak: only what portal users' browsers need, i.e. the bonolo-repository
+# login pages and their resources. The admin console and the master realm
+# are reached through an SSH tunnel instead (DEPLOYMENT.md).
+http://{$AUTH_HOST} {
+	@public {
+		path /realms/* /resources/*
+		not path /realms/master/*
+	}
+	handle @public {
+		reverse_proxy keycloak:8080 {
+			import upstream
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Anything else (unknown Host, health probes by IP): nothing here.
+:80 {
+	respond 404
+}
